@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">LIGHT ARMOURY</string>
+    <string name="subtitle">TACTICAL GAMING CONSOLE</string>
+    <string name="mode_normal">BALANCED</string>
+    <string name="mode_boost">X-MODE BOOST</string>
+    <string name="activate_boost">ACTIVATE X-MODE</string>
+    <string name="boost_active">X-MODE ENGAGED</string>
+    <string name="add_game">ADD APP</string>
+    <string name="launch_game">LAUNCH</string>
+    <string name="remove_game">REMOVE</string>
+    <string name="select_apps">SELECT APPS / GAMES</string>
+    <string name="search_apps">Search apps...</string>
+    <string name="settings">SETTINGS</string>
+    <string name="theme_color">LIGHT AURA THEME</string>
+    <string name="language">LANGUAGE</string>
+    <string name="root_tweaks">MAGISK / ROOT TWEAKS</string>
+    <string name="root_desc">Force Performance Governor &amp; Boost</string>
+    <string name="overlay_perm">FLOATING OVERLAY</string>
+    <string name="overlay_desc">Enable in-game FPS &amp; quick panel</string>
+    <string name="ram_cleaned">RAM Optimized! Freed %1$d MB</string>
+    <string name="no_games">No apps added yet. Tap + ADD APP to select games.</string>
+</resources>
