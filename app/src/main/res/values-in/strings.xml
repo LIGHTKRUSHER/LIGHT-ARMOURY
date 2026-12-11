@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">LIGHT ARMOURY</string>
+    <string name="subtitle">KONSOL GAMING TAKTIS</string>
+    <string name="mode_normal">SEIMBANG</string>
+    <string name="mode_boost">MODE X-BOOST</string>
+    <string name="activate_boost">AKTIFKAN X-MODE</string>
+    <string name="boost_active">X-MODE AKTIF</string>
+    <string name="add_game">TAMBAH APP</string>
+    <string name="launch_game">MAIN</string>
+    <string name="remove_game">HAPUS</string>
+    <string name="select_apps">PILIH APLIKASI / GAME</string>
+    <string name="search_apps">Cari aplikasi...</string>
+    <string name="settings">PENGATURAN</string>
+    <string name="theme_color">WARNA CAHAYA AURA</string>
+    <string name="language">BAHASA</string>
+    <string name="root_tweaks">TWEAK MAGISK / ROOT</string>
+    <string name="root_desc">Paksa CPU Performance &amp; Boost</string>
+    <string name="overlay_perm">PANEL MENGAMBANG</string>
+    <string name="overlay_desc">Aktifkan FPS &amp; panel cepat dalam game</string>
+    <string name="ram_cleaned">RAM Dioptimalkan! Lega %1$d MB</string>
+    <string name="no_games">Belum ada aplikasi. Ketuk + TAMBAH APP untuk memilih game.</string>
+</resources>
