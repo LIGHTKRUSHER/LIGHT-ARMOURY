@@ -487,12 +487,12 @@ fontWeight = FontWeight.ExtraBold
 }
 @Composable
 fun AppPickerDialog(
-allApps: List,
-selectedPackages: Set,
-primaryColor: Color,
-surfaceColor: Color,
-onToggleApp: (String) -> Unit,
-onDismiss: () -> Unit
+    allApps: List<AppEntry>,
+    selectedPackages: Set<String>,
+    primaryColor: Color,
+    surfaceColor: Color,
+    onToggleApp: (String) -> Unit,
+    onDismiss: () -> Unit
 ) {
 var query by remember { mutableStateOf("") }
 val filtered = remember(allApps, query) {
