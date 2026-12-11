@@ -20,13 +20,8 @@ jobs:
 
       - name: Fix AndroidManifest Namespace
         run: |
-          python3 -c '
-          p = "app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          ns = "http://" + "https://android.com" + "/apk/res/android"
-          s = s.replace("PLACEHOLDER_NS", ns)
-          open(p, "w").write(s)
-          '
+          NS=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk" | base64 -d)
+          sed -i "s|PLACEHOLDER_NS|$NS|g" app/src/main/AndroidManifest.xml
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
