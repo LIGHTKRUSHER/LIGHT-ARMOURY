@@ -438,15 +438,15 @@ else
 @Suppress("DEPRECATION")
 WindowManager.LayoutParams.TYPE_PHONE
 }
-override fun onDestroy() {
-handler.removeCallbacks(updateRunnable)
-edgeHandleView?.let { try { windowManager.removeView(it) } catch (: Exception) {} }
-gameGeniePanel?.let { try { windowManager.removeView(it) } catch (: Exception) {} }
-introBannerView?.let { try { windowManager.removeView(it) } catch (: Exception) {} }
-miniInfoView?.let { try { windowManager.removeView(it) } catch (: Exception) {} }
-crosshairView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-super.onDestroy()
-}
+    override fun onDestroy() {
+        handler.removeCallbacks(updateRunnable)
+        edgeHandleView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        gameGeniePanel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        introBannerView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        miniInfoView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        crosshairView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        super.onDestroy()
+    }
 // Bentuk Trapesium Spaceship Khas ROG Game Genie
 private class SpaceshipDrawable(
 private val borderColor: Int,
