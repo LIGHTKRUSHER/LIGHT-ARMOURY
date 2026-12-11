@@ -6,12 +6,15 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.view.Choreographer
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -21,32 +24,26 @@ import android.widget.TextView
 import android.widget.Toast
 import com.lightkrusher.armoury.ui.theme.ArmouryPrefs
 import com.lightkrusher.armoury.utils.SystemEngine
+import kotlin.math.abs
 
 class GameOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var floatingRoot: LinearLayout? = null
-    private var crosshairView: View? = null
-    private var fpsTextView: TextView? = null
+    private var crosshairView: CrosshairCanvasView? = null
+    private var statusTextView: TextView? = null
+
     private var isExpanded = false
-    private var isCrosshairOn = false
-    private var isRunning = false
+    private var crosshairMode = 0 // 0=OFF, 1=DOT, 2=CROSS, 3=CIRCLE
+    private var glowColorInt = Color.RED
 
-    private var frameCount = 0
-    private var lastFpsTime = System.nanoTime()
-
-    private val frameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!isRunning) return
-            frameCount++
-            val elapsedNs = frameTimeNanos - lastFpsTime
-            if (elapsedNs >= 1_000_000_000L) {
-                val fps = ((frameCount * 1_000_000_000L) / elapsedNs).toInt().coerceAtMost(144)
-                fpsTextView?.text = "⚡ $fps FPS"
-                frameCount = 0
-                lastFpsTime = frameTimeNanos
-            }
-            Choreographer.getInstance().postFrameCallback(this)
+    private val handler = Handler(Looper.getMainLooper())
+    private val telemetryRunnable = object : Runnable {
+        override fun run() {
+            // Ringan (1x per detik), tidak membebani GPU saat main game
+            val stats = SystemEngine.getHardwareStats(this@GameOverlayService)
+            statusTextView?.text = "⚡ ${stats.batteryTempCelsius}°C | RAM ${stats.ramUsedPercent}%"
+            handler.postDelayed(this, 1000L)
         }
     }
 
@@ -56,9 +53,17 @@ class GameOverlayService : Service() {
         super.onCreate()
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+        val preset = ArmouryPrefs.getTheme(this)
+        glowColorInt = Color.argb(
+            255,
+            (preset.primaryGlow.red * 255).toInt(),
+            (preset.primaryGlow.green * 255).toInt(),
+            (preset.primaryGlow.blue * 255).toInt()
+        )
+
         setupFloatingHud()
-        isRunning = true
-        Choreographer.getInstance().postFrameCallback(frameCallback)
+        handler.post(telemetryRunnable)
     }
 
     private fun startForegroundNotification() {
@@ -69,13 +74,12 @@ class GameOverlayService : Service() {
                 "LIGHT ARMOURY HUD",
                 NotificationManager.IMPORTANCE_LOW
             )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("LIGHT ARMOURY")
-                .setContentText("Tactical HUD Active")
+                .setContentText("Tactical HUD Ready")
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .build()
         } else {
@@ -89,24 +93,16 @@ class GameOverlayService : Service() {
     }
 
     private fun setupFloatingHud() {
-        val preset = ArmouryPrefs.getTheme(this)
-        val glowColorInt = android.graphics.Color.argb(
-            255,
-            (preset.primaryGlow.red * 255).toInt(),
-            (preset.primaryGlow.green * 255).toInt(),
-            (preset.primaryGlow.blue * 255).toInt()
-        )
-
         val bgDrawable = GradientDrawable().apply {
             setColor(Color.parseColor("#E60B0B10"))
-            cornerRadius = 24f
+            cornerRadius = 20f
             setStroke(3, glowColorInt)
         }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = bgDrawable
-            setPadding(24, 16, 24, 16)
+            setPadding(22, 14, 22, 14)
         }
 
         val headerRow = LinearLayout(this).apply {
@@ -114,26 +110,26 @@ class GameOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val fpsTv = TextView(this).apply {
-            text = "⚡ 60 FPS"
+        val statusTv = TextView(this).apply {
+            text = "⚡ ROG HUD"
             setTextColor(glowColorInt)
-            textSize = 13f
+            textSize = 12f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        fpsTextView = fpsTv
-        headerRow.addView(fpsTv)
+        statusTextView = statusTv
+        headerRow.addView(statusTv)
 
         val menuLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(0, 16, 0, 4)
+            setPadding(0, 14, 0, 4)
         }
 
         val btnBoost = TextView(this).apply {
             text = "🚀 BOOST RAM"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(8, 12, 8, 12)
+            setPadding(6, 10, 6, 10)
             setOnClickListener {
                 val freed = SystemEngine.boostMemoryAndSystem(
                     this@GameOverlayService,
@@ -144,14 +140,20 @@ class GameOverlayService : Service() {
         }
 
         val btnCrosshair = TextView(this).apply {
-            text = "🎯 CROSSHAIR: OFF"
+            text = "🎯 AIM: OFF"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(8, 12, 8, 12)
+            setPadding(6, 10, 6, 10)
             setOnClickListener {
-                isCrosshairOn = !isCrosshairOn
-                text = if (isCrosshairOn) "🎯 CROSSHAIR: ON" else "🎯 CROSSHAIR: OFF"
-                toggleCrosshair(isCrosshairOn, glowColorInt)
+                crosshairMode = (crosshairMode + 1) % 4
+                val label = when (crosshairMode) {
+                    1 -> "DOT"
+                    2 -> "CROSS"
+                    3 -> "CIRCLE"
+                    else -> "OFF"
+                }
+                text = "🎯 AIM: $label"
+                updateCrosshair(crosshairMode)
             }
         }
 
@@ -159,7 +161,7 @@ class GameOverlayService : Service() {
             text = "❌ CLOSE HUD"
             setTextColor(Color.parseColor("#FF5252"))
             textSize = 12f
-            setPadding(8, 12, 8, 12)
+            setPadding(6, 10, 6, 10)
             setOnClickListener {
                 stopSelf()
             }
@@ -185,10 +187,9 @@ class GameOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 24
-            y = 140
+            y = 120
         }
 
-        // Bisa digeser (drag) & diketuk untuk buka/tutup menu
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
@@ -210,9 +211,7 @@ class GameOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val dx = kotlin.math.abs(event.rawX - initialTouchX)
-                    val dy = kotlin.math.abs(event.rawY - initialTouchY)
-                    if (dx < 10 && dy < 10) {
+                    if (abs(event.rawX - initialTouchX) < 12 && abs(event.rawY - initialTouchY) < 12) {
                         isExpanded = !isExpanded
                         menuLayout.visibility = if (isExpanded) View.VISIBLE else View.GONE
                     }
@@ -226,44 +225,104 @@ class GameOverlayService : Service() {
         windowManager.addView(container, params)
     }
 
-    private fun toggleCrosshair(show: Boolean, colorInt: Int) {
-        if (show) {
-            if (crosshairView != null) return
-            val dot = View(this).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(colorInt)
-                    setStroke(2, Color.WHITE)
-                }
+    private fun updateCrosshair(mode: Int) {
+        if (mode == 0) {
+            crosshairView?.let {
+                windowManager.removeView(it)
+                crosshairView = null
             }
+            return
+        }
+
+        if (crosshairView == null) {
+            val view = CrosshairCanvasView(this, glowColorInt)
             val params = WindowManager.LayoutParams(
-                22,
-                22,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else
                     @Suppress("DEPRECATION")
                     WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.CENTER
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
             }
-            crosshairView = dot
-            windowManager.addView(dot, params)
-        } else {
-            crosshairView?.let {
-                windowManager.removeView(it)
-                crosshairView = null
-            }
+            crosshairView = view
+            windowManager.addView(view, params)
         }
+        crosshairView?.setMode(mode)
     }
 
     override fun onDestroy() {
-        isRunning = false
-        Choreographer.getInstance().removeFrameCallback(frameCallback)
+        handler.removeCallbacks(telemetryRunnable)
         floatingRoot?.let { windowManager.removeView(it) }
         crosshairView?.let { windowManager.removeView(it) }
         super.onDestroy()
     }
+
+    private class CrosshairCanvasView(context: Context, private val primaryColor: Int) : View(context) {
+        private var currentMode = 1
+
+        private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+color = primaryColor
+style = Paint.Style.STROKE
+strokeWidth = 3.2f
+}
+private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+color = primaryColor
+style = Paint.Style.FILL
+}
+fun setMode(mode: Int) {
+currentMode = mode
+invalidate()
+}
+override fun onDraw(canvas: Canvas) {
+super.onDraw(canvas)
+// Titik tengah absolut layar penuh (landscape & portrait)
+val cx = width / 2f
+val cy = height / 2f
+when (currentMode) {
+1 -> {
+// DOT PRESISI
+canvas.drawCircle(cx, cy, 7f, outlinePaint)
+canvas.drawCircle(cx, cy, 5f, fillPaint)
+}
+2 -> {
+// CROSS SNIPER (+)
+val gap = 8f
+val len = 22f
+// Garis tepi hitam biar jelas di latar terang/gelap
+canvas.drawLine(cx - len, cy, cx - gap, cy, outlinePaint)
+canvas.drawLine(cx + gap, cy, cx + len, cy, outlinePaint)
+canvas.drawLine(cx, cy - len, cx, cy - gap, outlinePaint)
+canvas.drawLine(cx, cy + gap, cx, cy + len, outlinePaint)
+// Garis inti warna neon
+canvas.drawLine(cx - len, cy, cx - gap, cy, corePaint)
+canvas.drawLine(cx + gap, cy, cx + len, cy, corePaint)
+canvas.drawLine(cx, cy - len, cx, cy - gap, corePaint)
+canvas.drawLine(cx, cy + gap, cx, cy + len, corePaint)
+canvas.drawCircle(cx, cy, 2.5f, fillPaint)
+}
+3 -> {
+// CIRCLE TAKTIS
+canvas.drawCircle(cx, cy, 20f, outlinePaint)
+canvas.drawCircle(cx, cy, 20f, corePaint)
+canvas.drawCircle(cx, cy, 4f, fillPaint)
+}
+}
+}
+}
 }
