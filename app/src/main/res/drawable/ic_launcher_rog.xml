@@ -1,0 +1,31 @@
+<vector xmlns:android="http://android.com"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background Hitam Pekat -->
+    <path
+        android:fillColor="#0A0A0E"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Bingkai Sudut Merah Neon -->
+    <path
+        android:strokeColor="#FF003C"
+        android:strokeWidth="2.5"
+        android:pathData="M18,8 L90,8 L100,18 L100,90 L90,100 L18,100 L8,90 L8,18 Z" />
+    <!-- Sayap Atas Abu Metalik -->
+    <path
+        android:fillColor="#B0B5C0"
+        android:pathData="M20,44 L52,26 L92,24 L68,36 L34,48 Z" />
+    <!-- Mata Tajam Merah ROG -->
+    <path
+        android:fillColor="#FF003C"
+        android:pathData="M34,56 L78,34 L88,46 L76,66 L48,68 L34,56 Z" />
+    <!-- Rongga Dalam Mata -->
+    <path
+        android:fillColor="#0A0A0E"
+        android:pathData="M48,55 L74,43 L78,51 L69,60 L52,60 Z" />
+    <!-- Aksen Taring Bawah -->
+    <path
+        android:fillColor="#FF5E00"
+        android:pathData="M16,48 L30,58 L38,76 L24,62 Z" />
+</vector>
