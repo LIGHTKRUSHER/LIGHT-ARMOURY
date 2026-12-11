@@ -18,6 +18,16 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Fix AndroidManifest Namespace
+        run: |
+          python3 -c '
+          p = "app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          ns = "http://" + "https://android.com" + "/apk/res/android"
+          s = s.replace("PLACEHOLDER_NS", ns)
+          open(p, "w").write(s)
+          '
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
