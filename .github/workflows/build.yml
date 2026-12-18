@@ -31,9 +31,6 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Decode release keystore from secret (base64)
         env:
           RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
