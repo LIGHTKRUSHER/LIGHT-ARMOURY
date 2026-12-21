@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Announce APK releases (GitHub Releases) to a Telegram group."""
+"""Announce APK releases (GitHub Releases) to a Telegram group.
+
+Auto-posting is OFF by default; enable it per repo with the repository
+variable TELEGRAM_AUTO=1. You can always post manually via the
+"Telegram Announce" workflow. A hidden marker in the release body stops
+duplicate posts for the same release.
+"""
 import glob
 import hashlib
 import html
@@ -7,6 +13,8 @@ import json
 import os
 import re
 import sys
+
+MARKER = "<!-- telegram-release-posted -->"
 
 
 def need(name):
@@ -35,6 +43,7 @@ APK_PATH = need("APK_PATH")
 APK_GLOB = need("APK_GLOB")
 NOTES_FILE = need("NOTES_FILE")
 GH_TOKEN = need("GH_TOKEN")
+FORCE_POST = need("FORCE_POST").lower() in ("1", "true", "yes", "on")
 
 if not TOKEN or not CHAT_ID:
     print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram post.")
@@ -62,12 +71,9 @@ def find_apk():
     return None
 
 
-def fetch_release_body():
-    if NOTES_FILE and os.path.isfile(NOTES_FILE):
-        with open(NOTES_FILE, encoding="utf-8", errors="replace") as fh:
-            return fh.read()
+def fetch_release():
     if not GH_TOKEN:
-        return ""
+        return {}
     try:
         resp = requests.get(
             f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}",
@@ -78,10 +84,33 @@ def fetch_release_body():
             timeout=30,
         )
         if resp.ok:
-            return resp.json().get("body") or ""
+            return resp.json()
+        print("Release fetch failed:", resp.status_code, resp.text[:200])
     except Exception as error:
-        print("Release notes fetch failed:", error)
-    return ""
+        print("Release fetch failed:", error)
+    return {}
+
+
+def mark_release():
+    release_id = release.get("id")
+    if not GH_TOKEN or not release_id:
+        return
+    if MARKER in release_body:
+        return
+    try:
+        resp = requests.patch(
+            f"https://api.github.com/repos/{REPO}/releases/{release_id}",
+            headers={
+                "Authorization": f"Bearer {GH_TOKEN}",
+                "Accept": "application/vnd.github+json",
+            },
+            json={"body": (release_body.rstrip() + "\n\n" + MARKER).strip()},
+            timeout=30,
+        )
+        if not resp.ok:
+            print("Mark release failed:", resp.status_code, resp.text[:200])
+    except Exception as error:
+        print("Mark release failed:", error)
 
 
 def extract_bullets(body):
@@ -147,10 +176,23 @@ def md_to_html(text):
     return text
 
 
+release = fetch_release()
+release_body = release.get("body") or ""
+if NOTES_FILE and os.path.isfile(NOTES_FILE):
+    with open(NOTES_FILE, encoding="utf-8", errors="replace") as fh:
+        notes_source = fh.read()
+else:
+    notes_source = release_body
+
+if MARKER in release_body and not FORCE_POST:
+    print("Release already announced on Telegram; skipping (set force to resend).")
+    sys.exit(0)
+
 apk = find_apk()
 release_url = f"https://github.com/{REPO}/releases/tag/{TAG}"
 apk_url = release_url
 file_line = ""
+sha_line = ""
 
 if apk:
     name = os.path.basename(apk)
@@ -167,7 +209,6 @@ if apk:
     sha_line = f"🔐 <b>SHA-256:</b> <code>{sha[:24]}…</code>"
 else:
     file_line = "APK is not available on the runner — check the GitHub release."
-    sha_line = ""
 
 header = f"<b>🚀 {html.escape(APP_NAME)} {html.escape(TAG)} Released!</b>"
 footer = f'🔗 <a href="{html.escape(release_url)}">View release notes on GitHub</a>'
@@ -180,7 +221,7 @@ notes_heading = "<b>🆕 What's New</b>"
 budget = MAX_CAPTION - len(header) - len(tail) - len(notes_heading) - 8
 
 notes_block = ""
-bullets = extract_bullets(fetch_release_body())
+bullets = extract_bullets(notes_source)
 if bullets and budget > 80:
     rendered = []
     used = 0
@@ -270,3 +311,5 @@ if not sent:
         print(f"::warning::Failed to post release to Telegram: {payload}")
         sys.exit(0)
     print("Release message sent to Telegram:", payload.get("result", {}).get("message_id"))
+
+mark_release()
