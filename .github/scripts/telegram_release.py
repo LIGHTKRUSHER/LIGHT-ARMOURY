@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kirim pengumuman rilis APK (GitHub Release) ke grup Telegram."""
+"""Announce APK releases (GitHub Releases) to a Telegram group."""
 import glob
 import hashlib
 import html
@@ -34,11 +34,11 @@ APK_PATH = need("APK_PATH")
 APK_GLOB = need("APK_GLOB")
 
 if not TOKEN or not CHAT_ID:
-    print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diset; post Telegram dilewati.")
+    print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram post.")
     sys.exit(0)
 
 if not TAG or not REPO:
-    print("RELEASE_TAG / REPO_SLUG kosong; post Telegram dilewati.")
+    print("RELEASE_TAG / REPO_SLUG empty; skipping Telegram post.")
     sys.exit(0)
 
 
@@ -80,14 +80,14 @@ if apk:
         f"📦 <b>File:</b> <code>{html.escape(name)}</code> ({size_label})",
         f"🔐 <b>SHA-256:</b> <code>{sha[:24]}…</code>",
         "",
-        f'🔗 <a href="{html.escape(release_url)}">Lihat Release Notes di GitHub</a>',
+        f'🔗 <a href="{html.escape(release_url)}">View release notes on GitHub</a>',
     ]
 else:
     lines = [
         f"<b>🚀 {html.escape(APP_NAME)} {html.escape(TAG)} Released!</b>",
         "",
-        "APK belum tersedia di runner — cek release GitHub-nya ya.",
-        f'🔗 <a href="{html.escape(release_url)}">Buka GitHub Release</a>',
+        "APK is not available on the runner — check the GitHub release.",
+        f'🔗 <a href="{html.escape(release_url)}">Open GitHub Release</a>',
     ]
 
 caption = "\n".join(lines)
@@ -145,13 +145,13 @@ if apk and os.path.getsize(apk) <= 49 * 1024 * 1024:
     ok, payload = post_document()
     if ok:
         sent = True
-        print("APK terkirim ke Telegram:", payload.get("result", {}).get("message_id"))
+        print("APK sent to Telegram:", payload.get("result", {}).get("message_id"))
     else:
-        print("sendDocument gagal, fallback ke sendMessage:", payload)
+        print("sendDocument failed, falling back to sendMessage:", payload)
 
 if not sent:
     ok, payload = post_message()
     if not ok:
-        print(f"::warning::Gagal kirim rilis ke Telegram: {payload}")
+        print(f"::warning::Failed to post release to Telegram: {payload}")
         sys.exit(0)
-    print("Pesan rilis terkirim ke Telegram:", payload.get("result", {}).get("message_id"))
+    print("Release message sent to Telegram:", payload.get("result", {}).get("message_id"))
