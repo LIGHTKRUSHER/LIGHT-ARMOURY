@@ -5,6 +5,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import sys
 
 
@@ -32,6 +33,8 @@ TAG = need("RELEASE_TAG")
 REPO = need("REPO_SLUG")
 APK_PATH = need("APK_PATH")
 APK_GLOB = need("APK_GLOB")
+NOTES_FILE = need("NOTES_FILE")
+GH_TOKEN = need("GH_TOKEN")
 
 if not TOKEN or not CHAT_ID:
     print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram post.")
@@ -59,9 +62,95 @@ def find_apk():
     return None
 
 
+def fetch_release_body():
+    if NOTES_FILE and os.path.isfile(NOTES_FILE):
+        with open(NOTES_FILE, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    if not GH_TOKEN:
+        return ""
+    try:
+        resp = requests.get(
+            f"https://api.github.com/repos/{REPO}/releases/tags/{TAG}",
+            headers={
+                "Authorization": f"Bearer {GH_TOKEN}",
+                "Accept": "application/vnd.github+json",
+            },
+            timeout=30,
+        )
+        if resp.ok:
+            return resp.json().get("body") or ""
+    except Exception as error:
+        print("Release notes fetch failed:", error)
+    return ""
+
+
+def extract_bullets(body):
+    if not body:
+        return []
+    english = re.search(
+        r"<!--\s*update-notes:en\s*-->(.*?)<!--\s*/update-notes:en\s*-->",
+        body,
+        re.S,
+    )
+    if english:
+        section = english.group(1)
+    else:
+        text = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+        lines = text.splitlines()
+        heading = re.compile(
+            r"^#{1,4}\s*(?:what'?s new|changelog|highlights|new in|features|update)",
+            re.I,
+        )
+        start = None
+        level = 0
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if heading.search(stripped):
+                start = index + 1
+                level = len(stripped) - len(stripped.lstrip("#"))
+                break
+        if start is None:
+            section = text
+        else:
+            collected = []
+            for line in lines[start:]:
+                stripped = line.strip()
+                if level and re.match(r"^#{1,%d}\s" % level, stripped):
+                    break
+                collected.append(line)
+            section = "\n".join(collected)
+
+    bullets = []
+    for raw in section.splitlines():
+        line = raw.strip()
+        if not line.startswith(("- ", "* ")):
+            continue
+        line = line[2:].strip()
+        if not line or line.startswith("http"):
+            continue
+        if re.match(r"^(signed with|version:|build:|consistent signing)", line, re.I):
+            continue
+        bullets.append(line)
+    return bullets
+
+
+def md_to_html(text):
+    text = html.escape(text, quote=False)
+    text = re.sub(
+        r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>',
+        text,
+    )
+    text = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"__([^_]+)__", r"<b>\1</b>", text)
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    return text
+
+
 apk = find_apk()
 release_url = f"https://github.com/{REPO}/releases/tag/{TAG}"
 apk_url = release_url
+file_line = ""
 
 if apk:
     name = os.path.basename(apk)
@@ -74,23 +163,49 @@ if apk:
         if size_bytes >= 1024 * 1024
         else f"{size_bytes / 1024:.0f} KB"
     )
-    lines = [
-        f"<b>🚀 {html.escape(APP_NAME)} {html.escape(TAG)} Released!</b>",
-        "",
-        f"📦 <b>File:</b> <code>{html.escape(name)}</code> ({size_label})",
-        f"🔐 <b>SHA-256:</b> <code>{sha[:24]}…</code>",
-        "",
-        f'🔗 <a href="{html.escape(release_url)}">View release notes on GitHub</a>',
-    ]
+    file_line = f"📦 <b>File:</b> <code>{html.escape(name)}</code> ({size_label})"
+    sha_line = f"🔐 <b>SHA-256:</b> <code>{sha[:24]}…</code>"
 else:
-    lines = [
-        f"<b>🚀 {html.escape(APP_NAME)} {html.escape(TAG)} Released!</b>",
-        "",
-        "APK is not available on the runner — check the GitHub release.",
-        f'🔗 <a href="{html.escape(release_url)}">Open GitHub Release</a>',
-    ]
+    file_line = "APK is not available on the runner — check the GitHub release."
+    sha_line = ""
 
-caption = "\n".join(lines)
+header = f"<b>🚀 {html.escape(APP_NAME)} {html.escape(TAG)} Released!</b>"
+footer = f'🔗 <a href="{html.escape(release_url)}">View release notes on GitHub</a>'
+
+tail_lines = [line for line in (file_line, sha_line) if line]
+tail = "\n".join(tail_lines + ["", footer])
+
+MAX_CAPTION = 1024
+notes_heading = "<b>🆕 What's New</b>"
+budget = MAX_CAPTION - len(header) - len(tail) - len(notes_heading) - 8
+
+notes_block = ""
+bullets = extract_bullets(fetch_release_body())
+if bullets and budget > 80:
+    rendered = []
+    used = 0
+    for bullet in bullets[:8]:
+        line = "• " + md_to_html(bullet)
+        if len(line) > 220:
+            line = line[:219].rstrip() + "…"
+        cost = len(line) + 1
+        if used + cost > budget:
+            if not rendered:
+                rendered.append(line[: max(40, budget - 2)].rstrip() + "…")
+            break
+        rendered.append(line)
+        used += cost
+    if rendered:
+        notes_block = notes_heading + "\n" + "\n".join(rendered)
+
+if notes_block:
+    caption = f"{header}\n\n{notes_block}\n\n{tail}"
+else:
+    caption = f"{header}\n\n{tail}"
+
+if len(caption) > MAX_CAPTION:
+    caption = caption[: MAX_CAPTION - 1] + "…"
+
 keyboard = {
     "inline_keyboard": [[
         {"text": "📥 Download APK", "url": apk_url},
