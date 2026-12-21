@@ -104,3 +104,15 @@ jobs:
           files: |
             output/LIGHT-ARMOURY.apk
           generate_release_notes: false
+
+      - name: Publish Release to Telegram Group
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
+          GH_TOKEN: ${{ github.token }}
+          APP_NAME: LIGHT ARMOURY
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
+          APK_PATH: output/LIGHT-ARMOURY.apk
+        run: python3 .github/scripts/telegram_release.py
