@@ -227,8 +227,8 @@ if bullets and budget > 80:
     used = 0
     for bullet in bullets[:8]:
         line = "• " + md_to_html(bullet)
-        if len(line) > 220:
-            line = line[:219].rstrip() + "…"
+        if len(line) > 320:
+            line = line[:319].rstrip() + "…"
         cost = len(line) + 1
         if used + cost > budget:
             if not rendered:
@@ -246,6 +246,12 @@ else:
 
 if len(caption) > MAX_CAPTION:
     caption = caption[: MAX_CAPTION - 1] + "…"
+
+if need("DRY_RUN").lower() in ("1", "true", "yes"):
+    print("=== DRY RUN (not sent) ===")
+    print(caption)
+    print("=== length:", len(caption), "/", MAX_CAPTION, "===")
+    sys.exit(0)
 
 keyboard = {
     "inline_keyboard": [[
